@@ -126,6 +126,7 @@ function findDocs(question) {
 }
 
 const BUSY = "지금 이용자가 많아 답변을 만들지 못했어요. 잠시 후 다시 눌러 주세요.";
+const TOO_MANY = "질문이 너무 많아요. 1분 뒤에 다시 물어봐 주세요.";
 const NOT_FOUND = "공식 자료에서 답을 찾지 못했어요. 주택연금에 대해 다르게 물어보시거나 한국주택금융공사(1688-8114)에 문의해 주세요.";
 
 // AI에게 미리 알려 줄 규칙
@@ -191,12 +192,33 @@ function checkAnswer(answer, sources, question) {
   return { passed: problems.length === 0, problems };
 }
 
-// 다른 주소에 있는 내 화면에서도 이 서버를 부를 수 있게 허락하기
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
-};
+// 이 서버를 부를 수 있는 화면 주소: 내 웹사이트와 내 컴퓨터 테스트용
+const ALLOWED_SITES = ["https://cr-rlo.github.io", "http://127.0.0.1:8000"];
+
+// 허락한 화면에서만 답변을 읽을 수 있게 하기
+function makeHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": ALLOWED_SITES.includes(origin) ? origin : ALLOWED_SITES[0],
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  };
+}
+
+// 한 사람이 1분에 10번까지만 질문할 수 있게 하기
+const LIMIT = 10;
+const ONE_MINUTE = 60 * 1000;
+const visitors = new Map(); // 접속 주소마다 질문한 시각을 잠깐 기억하는 곳
+
+function isTooMany(ip) {
+  const now = Date.now();
+  const recent = (visitors.get(ip) ?? []).filter((time) => now - time < ONE_MINUTE);
+  if (recent.length >= LIMIT) return true;
+
+  if (visitors.size > 1000) visitors.clear(); // 기억이 너무 쌓이면 비우기
+  visitors.set(ip, [...recent, now]);
+  return false;
+}
 
 // 모델 하나에게 질문하고 답변만 꺼내 오기
 async function askModel(model, prompt, apiKey) {
@@ -262,6 +284,9 @@ async function askGemini(prompt, apiKey) {
 
 export default {
   async fetch(request, env) {
+    const origin = request.headers.get("Origin");
+    const headers = makeHeaders(origin);
+
     // 1. 브라우저가 "보내도 돼?" 하고 먼저 물어보면 허락하기
     if (request.method === "OPTIONS") {
       return new Response(null, { headers });
@@ -270,6 +295,11 @@ export default {
     // 2. 주소를 그냥 열어 봤을 때 보여 줄 말
     if (request.method !== "POST") {
       return Response.json({ answer: "FinCheck AI 서버가 켜져 있어요." }, { headers });
+    }
+
+    // 다른 웹사이트에서 온 질문은 돌려보내기
+    if (origin && !ALLOWED_SITES.includes(origin)) {
+      return Response.json({ error: "허락하지 않은 사이트예요." }, { status: 403, headers });
     }
 
     // 3. 화면이 보낸 질문 꺼내기
@@ -284,6 +314,12 @@ export default {
     // 4. 질문이 비었거나 너무 길면 돌려보내기
     if (question === "" || question.length > 300) {
       return Response.json({ error: "질문은 1~300자로 적어 주세요." }, { status: 400, headers });
+    }
+
+    // 짧은 시간에 너무 많이 물어보면 AI를 부르지 않고 안내하기
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (ip && isTooMany(ip)) {
+      return Response.json({ answer: TOO_MANY, sources: [], busy: true }, { headers });
     }
 
     // 5. 숨겨 둔 API 키가 있는지 확인하기

@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong><a href="https://cr-rlo.github.io/FinCheck-Ai/frontend/">서비스 체험하기 ↗</a></strong>
-  &nbsp; · &nbsp; <a href="backend/worker.js#L154-L192">답변 검사 코드</a>
+  &nbsp; · &nbsp; <a href="backend/worker.js#L155-L193">답변 검사 코드</a>
   &nbsp; · &nbsp; <a href="tests/worker.test.mjs">테스트 사례</a>
 </p>
 
@@ -44,8 +44,8 @@
 
 1. **자료 검색** · [`findDocs()`](backend/worker.js#L103-L126)가 질문과 키워드에서 공백을 제거합니다. ‘두 채’와 ‘두채’를 같은 표현으로 처리하고, 일치하는 키워드가 많은 자료를 최대 3개 고릅니다. 일치하는 자료가 없으면 전체 자료를 전달합니다.
 2. **관련 조건 보완** · ‘가입’, ‘가능’ 등의 표현이 있으면 나이·국적 자료와 주택 가격·주택 수 자료를 추가합니다. 질문이 집의 수에만 집중돼 있어도 모델이 다른 가입 조건을 함께 참고할 수 있습니다.
-3. **답변과 출처 연결** · [Cloudflare Worker](backend/worker.js#L294-L324)가 자료에 번호를 붙여 질문과 함께 Gemini에 보냅니다. 모델이 반환한 자료 번호를 서버에 저장된 제목, 요약, 원문 주소와 연결합니다.
-4. **규칙 검사와 표시** · [`checkAnswer()`](backend/worker.js#L154-L192)가 숫자, 공시가격 표현, 주요 가입 조건 누락, 가격 기준 초과에 대한 설명을 검사합니다. [`showEvidence()`](frontend/script.js#L44-L98)가 결과와 근거를 화면에 표시합니다.
+3. **답변과 출처 연결** · [Cloudflare Worker](backend/worker.js#L330-L360)가 자료에 번호를 붙여 질문과 함께 Gemini에 보냅니다. 모델이 반환한 자료 번호를 서버에 저장된 제목, 요약, 원문 주소와 연결합니다.
+4. **규칙 검사와 표시** · [`checkAnswer()`](backend/worker.js#L155-L193)가 숫자, 공시가격 표현, 주요 가입 조건 누락, 가격 기준 초과에 대한 설명을 검사합니다. [`showEvidence()`](frontend/script.js#L44-L98)가 결과와 근거를 화면에 표시합니다.
 
 > **검사 범위**  
 > 질문에 나온 숫자를 답변에 다시 사용해도 숫자 검사를 통과할 수 있습니다. 같은 숫자를 잘못된 조건에 연결하거나 문장의 의미가 바뀌는 오류까지는 판별하기 어렵습니다. 자료 번호가 유효해도 답변의 모든 문장이 해당 자료로 뒷받침된다는 보장은 없습니다.
