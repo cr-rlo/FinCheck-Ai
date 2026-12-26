@@ -1,0 +1,326 @@
+// 물어볼 순서: 첫 모델 → 다른 모델 → 잠깐 쉬고 첫 모델에게 한 번 더
+const TRIES = [
+  { model: "gemini-3.5-flash-lite", rest: 0 },
+  { model: "gemini-3.8-flash", rest: 0 },
+  { model: "gemini-3.5-flash-lite", rest: 1500 }, // 1.5초 쉬기
+];
+const WAIT_TIME = 10000; // 한 번에 기다리는 시간: 10초
+
+// HF 공식 자료 (내용을 짧게 정리한 것)
+const FAQ = "https://www.hf.go.kr/ko/sub03/sub03_02_05_04.do";
+const NEWS = "https://www.hf.go.kr/ko/sub05/sub05_04_05.do?mode=view&articleNo=";
+
+const DATA = [
+  {
+    title: "주택연금이란",
+    keywords: ["뭐예요", "뭐에요", "뭔가요", "뭐야", "뭐임", "뭐지", "뭐죠", "뭔데", "무엇", "이란", "개념", "설명", "알려줘"],
+    text: "주택연금은 55세 이상(부부 기준)인 고객이 소유한 주택을 담보로 맡기고, 매월 연금 방식 등으로 노후생활자금을 평생 대출받는 제도다. 한국주택금융공사가 보증하고 은행이 대출을 취급한다.",
+    url: FAQ,
+  },
+  {
+    title: "가입 나이와 국적",
+    keywords: ["나이", "연령", "몇 살", "몇살", "살부터", "세부터", "55", "국적", "외국인", "부부", "조건", "자격", "요건"],
+    text: "주택소유자 또는 배우자 중 한 명이 55세 이상이면 가입할 수 있다. 본인 또는 배우자가 대한민국 국민이어야 하며 재외국민도 포함된다. 두 사람 모두 외국인이면 가입할 수 없다.",
+    url: FAQ,
+  },
+  {
+    title: "주택 가격과 주택 수",
+    keywords: ["집값", "가격", "공시", "12억", "두 채", "두채", "2채", "세 채", "여러 채", "다주택", "2주택", "1주택", "조건", "자격", "요건"],
+    text: "부부 기준으로 공시가격 등이 12억 원 이하인 1주택자, 또는 보유주택의 공시가격 등을 합한 금액이 12억 원 이하인 다주택자가 가입할 수 있다. 합산 금액이 12억 원을 넘는 2주택자는 3년 이내에 1주택을 처분하는 조건으로 가입할 수 있다.",
+    url: FAQ,
+  },
+  {
+    title: "가입할 수 있는 집과 없는 집",
+    keywords: ["오피스텔", "상가", "땅", "토지", "분양권", "자녀 소유", "자녀 명의", "아들 집", "딸 집", "명의", "압류", "경매", "아파트", "빌라"],
+    text: "신청인 본인 소유이거나 부부가 공동으로 소유한 주택이어야 한다. 주거 목적으로 쓰는 오피스텔은 가능하다. 자녀나 형제 등 다른 사람이 소유한 주택, 주거 목적이 아닌 오피스텔, 상가, 토지, 분양권, 경매나 압류, 가압류, 가처분이 걸린 주택은 가입할 수 없다.",
+    url: FAQ,
+  },
+  {
+    title: "매달 받는 금액이 정해지는 기준",
+    keywords: ["얼마", "월지급금", "수령액", "받는 돈", "금액", "연금액", "예상", "매달", "매월"],
+    text: "월지급금은 나이와 주택가격에 따라 정해지고, 부부라면 나이가 더 적은 사람을 기준으로 한다. 나이가 많을수록, 주택가격이 높을수록 더 많이 받는다. 예상 금액은 공사 홈페이지의 주택연금 메뉴에 있는 예상연금조회에서 확인할 수 있다.",
+    url: FAQ,
+  },
+  {
+    title: "가입 후 집값이 바뀔 때",
+    keywords: ["집값이 오르", "집값이 떨어", "집값 오르", "집값 떨어", "오르면", "떨어지면", "내리면", "하락", "상승", "변동"],
+    text: "가입한 뒤 주택가격이 변해도, 처음 가입할 때 정해진 월지급금을 대출이 끝날 때까지 동일하게 지급한다.",
+    url: FAQ,
+  },
+  {
+    title: "보증료",
+    keywords: ["보증료", "수수료", "비용", "가입비", "돈 드", "내야"],
+    text: "초기보증료는 주택가격의 1.0%를 처음에 한 번 낸다. 연보증료는 보증잔액의 연 0.95%를 매월 나누어 낸다. 대출상환방식은 초기보증료 1.0%, 연보증료 1.0%다. 가입자가 현금으로 직접 내는 것이 아니라 대출잔액에 더해진다.",
+    url: FAQ,
+  },
+  {
+    title: "실제 거주와 지급 정지",
+    keywords: ["거주", "살아야", "살지", "이사", "비워", "요양", "입원", "병원", "실버타운", "정지", "주민등록", "전입", "임대", "세를", "월세", "전세"],
+    text: "가입자와 배우자가 모두 1년 이상 담보주택에 살지 않거나, 모두 다른 곳으로 이사하면 연금 지급이 정지될 수 있다. 입원 등 공사가 인정하는 불가피한 사유로 미리 동의를 받은 경우는 제외한다.",
+    url: FAQ,
+  },
+  {
+    title: "가입할 때 실거주 예외",
+    keywords: ["입원", "요양", "봉양", "자녀 집", "노인주거", "실거주", "가입할 때", "안 살아도"],
+    text: "2026년 6월 1일 신규 신청부터, 부부 합산 1주택자가 입원이나 요양, 자녀의 봉양, 노인주거복지시설 입주 같은 불가피한 사유가 있으면 가입할 때 담보주택에 살고 있지 않아도 가입할 수 있다. 이 경우 담보주택 전체를 임대하는 것도 허용된다.",
+    url: `${NEWS}600046`,
+  },
+  {
+    title: "가입자가 사망한 뒤",
+    keywords: ["사망", "죽으면", "돌아가", "세상을", "상속", "승계", "물려", "남은 돈", "배우자가 받"],
+    text: "가입자가 사망하면 월지급금 지급이 중단된다. 배우자가 이어받으려면 사망일부터 6개월 이내에 소유권 이전과 채무인수 등 승계 절차를 마쳐야 한다. 이때 배우자는 가입할 때부터 계속 혼인관계에 있던 사람이어야 한다. 주택을 처분해 대출금을 갚고 남은 금액은 상속인에게 상속된다.",
+    url: "https://corp.hf.go.kr/ko/sub03/sub03_02_05_07.do",
+  },
+  {
+    title: "해지와 재가입",
+    keywords: ["해지", "취소", "중도", "그만", "재가입", "다시 가입", "환급", "돌려받"],
+    text: "중도에 해지하면 같은 주택으로는 3년 동안 다시 가입할 수 없다. 첫 대출실행일부터 3년 이내에 해지하면 초기보증료의 일부를 돌려받을 수 있다.",
+    url: `${NEWS}590011`,
+  },
+  {
+    title: "소득과 다른 연금",
+    keywords: ["소득", "기초연금", "국민연금", "공무원연금", "공적연금", "다른 연금", "월급", "직장"],
+    text: "소득이 없어도 신청할 수 있고, 공무원연금 같은 공적연금을 받고 있어도 이용할 수 있다. 월지급금은 실제로는 주택을 담보로 한 대출이라 소득에 포함되지 않는다.",
+    url: FAQ,
+  },
+  {
+    title: "주택연금 지킴이 통장",
+    keywords: ["지킴이", "통장", "압류", "압류 방지"],
+    text: "주택연금 지킴이 통장은 월지급금 중 250만 원 이하의 금액이 압류되지 않도록 보호하는 주택연금 수령 전용 통장이다.",
+    url: FAQ,
+  },
+];
+
+const AGE_TITLE = "가입 나이와 국적";
+const HOUSE_TITLE = "주택 가격과 주택 수";
+
+// 띄어쓰기를 없애서 "두 채"와 "두채"를 똑같이 보기
+function removeSpaces(text) {
+  return text.replace(/\s/g, "");
+}
+
+// 핵심 단어로 관련 자료를 최대 3개 찾기. 하나도 없으면 자료 전체를 주기
+function findDocs(question) {
+  const cleanQuestion = removeSpaces(question);
+
+  const found = DATA
+    .map((doc) => {
+      const words = [...new Set(doc.keywords.map(removeSpaces))];
+      return { doc, score: words.filter((word) => cleanQuestion.includes(word)).length };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((item) => item.doc);
+
+  if (found.length === 0) return DATA;
+
+  // 가입할 수 있는지 묻는 질문이면 나이와 주택 자료를 꼭 함께 주기
+  if (/가입|가능|되나|돼|될까|됨/.test(cleanQuestion)) {
+    for (const title of [AGE_TITLE, HOUSE_TITLE]) {
+      const doc = DATA.find((item) => item.title === title);
+      if (!found.includes(doc)) found.push(doc);
+    }
+  }
+  return found;
+}
+
+const BUSY = "지금 이용자가 많아 답변을 만들지 못했어요. 잠시 후 다시 눌러 주세요.";
+const NOT_FOUND = "공식 자료에서 답을 찾지 못했어요. 주택연금에 대해 다르게 물어보시거나 한국주택금융공사(1688-8114)에 문의해 주세요.";
+
+// AI에게 미리 알려 줄 규칙
+const RULES = `
+너는 한국의 주택연금을 쉽게 설명하는 도우미야.
+- 반드시 [공식 자료]에 적힌 내용만 사용해서 답해. 네가 원래 알던 내용은 쓰지 마.
+- 숫자, 기간, 조건은 자료에 적힌 그대로 써. 순서나 조건을 바꾸거나 빼지 마.
+- 자료에 "공시가격 등"이라고 적혀 있으면 "공시가격 등"으로, "주택가격"이라고 적혀 있으면 "주택가격"으로 그대로 써.
+- 결론부터 말해. 질문에 나온 나이, 공시가격, 주택 수가 조건에 맞지 않으면 "가입하기 어려워요"라고 먼저 분명히 말해.
+- 질문에 나온 조건이 맞으면 그 조건은 맞다고 말하고, 가입된다고 단정하지 말고 나이 조건과 주택 조건을 둘 다 알려 줘.
+- 주택이 여러 채일 때는 공시가격 등을 "합한 금액"이라고 꼭 써.
+- 줄임말, 반말, 오타가 있어도 질문의 뜻을 헤아려서 답해.
+- used에는 답변에 실제로 사용한 자료의 번호만 넣어.
+- 자료에 답이 없거나 주택연금과 관련 없는 질문이면 used를 빈 배열로 둬.
+- 쉬운 말과 존댓말로 3문장 이내로 답해.
+- 별표나 샵 같은 꾸밈 기호는 쓰지 마.
+`;
+
+// 글에서 "55세", "12억", "0.95%" 같은 숫자만 모두 꺼내기
+function findNumbers(text) {
+  const clean = removeSpaces(text).replace(/,/g, "");
+  return clean.match(/\d+(?:\.\d+)?(?:%|억|만|세|년|개월|월|일|주택|채)?/g) ?? [];
+}
+
+// AI 답변을 공식 자료와 대조해서 문제점 찾기
+function checkAnswer(answer, sources, question) {
+  const problems = [];
+  const sourceText = sources.map((source) => source.text).join(" ");
+
+  // 검사 1. 답변 속 숫자가 자료나 질문에 있는지
+  const allowed = new Set([...findNumbers(sourceText), ...findNumbers(question)]);
+  const wrongNumbers = [...new Set(findNumbers(answer))].filter((number) => !allowed.has(number));
+  if (wrongNumbers.length > 0) {
+    problems.push(`자료에 없는 숫자가 있어요: ${wrongNumbers.join(", ")}`);
+  }
+
+  // 검사 2. 공시가격과 다른 가격을 헷갈리지 않았는지
+  if (findNumbers(answer).includes("12억") && !answer.includes("공시가격")) {
+    problems.push("12억 원이 공시가격 등의 기준이라는 설명이 빠졌어요.");
+  }
+  if (answer.includes("공시가격") && !sourceText.includes("공시가격")) {
+    problems.push("자료에 없는 공시가격이라는 말을 썼어요.");
+  }
+
+  // 검사 3. "가입할 수 있나요?"에 답할 때 나이와 주택 조건이 둘 다 있는지
+  const cleanQuestion = removeSpaces(question);
+  const asksToJoin =
+    /가능|돼|되나|될까|됨|할수있/.test(cleanQuestion) &&
+    !/몇살|외국인|국적|해지|재가입|다시가입/.test(cleanQuestion);
+  const usedJoinData = sources.some((source) => [AGE_TITLE, HOUSE_TITLE].includes(source.title));
+
+  if (asksToJoin && usedJoinData) {
+    if (!answer.includes("55세")) problems.push("나이 조건도 확인해야 해요.");
+    if (!answer.includes("공시가격")) problems.push("주택 가격 조건도 확인해야 해요.");
+  }
+
+  // 검사 4. 질문 속 공시가격이 12억 원을 넘는데, 어렵다는 말이나 처분 조건이 빠졌는지
+  const price = cleanQuestion.match(/공시가격\D*(\d+(?:\.\d+)?)억/);
+  if (price && Number(price[1]) > 12 && !/어렵|어려|없|처분/.test(answer)) {
+    problems.push("공시가격이 12억 원을 넘는다는 점을 분명히 말하지 않았어요.");
+  }
+
+  return { passed: problems.length === 0, problems };
+}
+
+// 다른 주소에 있는 내 화면에서도 이 서버를 부를 수 있게 허락하기
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+// 모델 하나에게 질문하고 답변만 꺼내 오기
+async function askModel(model, prompt, apiKey) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: RULES }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      // 답변과 사용한 자료 번호를 정해진 모양(JSON)으로 받기
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            answer: { type: "STRING" },
+            used: { type: "ARRAY", items: { type: "INTEGER" } },
+          },
+          required: ["answer", "used"],
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(WAIT_TIME), // 너무 오래 걸리면 그만 기다리기
+  });
+
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(`오류 ${response.status}: ${detail.error?.message ?? "이유를 알 수 없음"}`);
+  }
+
+  const data = await response.json();
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const text = parts
+    .filter((part) => part.text && !part.thought)
+    .map((part) => part.text)
+    .join("");
+
+  const result = JSON.parse(text);
+  if (typeof result.answer !== "string" || !Array.isArray(result.used)) {
+    throw new Error("답변 모양이 달라요.");
+  }
+  return result;
+}
+
+// 순서대로 물어보고, 먼저 성공한 답변 쓰기
+async function askGemini(prompt, apiKey) {
+  for (const { model, rest } of TRIES) {
+    try {
+      if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
+      const result = await askModel(model, prompt, apiKey);
+      return { ...result, model };
+    } catch (error) {
+      console.error(`${model} 실패: ${error.message}`); // Cloudflare 기록에 이유 남기기
+    }
+  }
+  return null; // 세 번 다 실패
+}
+
+export default {
+  async fetch(request, env) {
+    // 1. 브라우저가 "보내도 돼?" 하고 먼저 물어보면 허락하기
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers });
+    }
+
+    // 2. 주소를 그냥 열어 봤을 때 보여 줄 말
+    if (request.method !== "POST") {
+      return Response.json({ answer: "FinCheck AI 서버가 켜져 있어요." }, { headers });
+    }
+
+    // 3. 화면이 보낸 질문 꺼내기
+    let question = "";
+    try {
+      const data = await request.json();
+      question = String(data.question ?? "").trim();
+    } catch {
+      return Response.json({ error: "질문을 읽지 못했어요." }, { status: 400, headers });
+    }
+
+    // 4. 질문이 비었거나 너무 길면 돌려보내기
+    if (question === "" || question.length > 300) {
+      return Response.json({ error: "질문은 1~300자로 적어 주세요." }, { status: 400, headers });
+    }
+
+    // 5. 숨겨 둔 API 키가 있는지 확인하기
+    if (!env.GEMINI_API_KEY) {
+      return Response.json({ error: "서버에 API 키가 없어요." }, { status: 500, headers });
+    }
+
+    // 6. 공식 자료를 찾아 번호를 붙이고, 질문과 함께 AI에게 보내기
+    const docs = findDocs(question);
+    const materials = docs.map((doc, i) => `${i + 1}. (${doc.title}) ${doc.text}`).join("\n");
+    const prompt = `[공식 자료]\n${materials}\n\n[질문]\n${question}`;
+
+    try {
+      const result = await askGemini(prompt, env.GEMINI_API_KEY);
+
+      // 세 번 다 실패하면 오류 대신 안내 문구 보내기
+      if (result === null) {
+        return Response.json({ answer: BUSY, sources: [], busy: true }, { headers });
+      }
+
+      // 7. AI가 실제로 사용한 자료만 근거로 남기기
+      const sources = docs
+        .filter((doc, i) => result.used.includes(i + 1))
+        .map(({ title, text, url }) => ({ title, text, url }));
+
+      // 근거가 하나도 없으면 AI 답변을 쓰지 않기
+      if (sources.length === 0) {
+        return Response.json({ answer: NOT_FOUND, sources: [] }, { headers });
+      }
+
+      // 8. 답변을 자료와 대조하고 검사 결과까지 돌려주기
+      const answer = result.answer.trim();
+      const check = checkAnswer(answer, sources, question);
+      return Response.json({ answer, sources, check, model: result.model }, { headers });
+    } catch (error) {
+      console.error(error);
+      return Response.json({ error: "AI 답변을 가져오지 못했어요." }, { status: 502, headers });
+    }
+  },
+};

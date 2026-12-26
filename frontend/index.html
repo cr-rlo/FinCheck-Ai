@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinCheck AI</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 왼쪽: 제목과 질문 입력 -->
+  <main class="ask">
+    <header class="top">
+      <p class="logo">FinCheck AI</p>
+      <button type="button" id="theme-button" class="theme-button">다크 모드</button>
+    </header>
+
+    <div>
+      <h1>주택연금,<br>쉽게 물어보세요</h1>
+      <p class="description">어려운 가입 조건도 공식 자료에서 찾아 알려 드려요.</p>
+
+      <div class="question-box">
+        <label for="question">궁금한 점을 적어 주세요</label>
+        <textarea id="question" maxlength="300" placeholder="예: 집이 두 채여도 가입할 수 있나요?"></textarea>
+        <button id="submit-button">답변 확인하기</button>
+      </div>
+      <p id="message" class="hint" role="status">이름, 전화번호 같은 개인정보는 적지 마세요.</p>
+    </div>
+
+    <p class="notice">개인 학습용 프로젝트이며 한국주택금융공사의 공식 서비스가 아닙니다.</p>
+  </main>
+
+  <!-- 오른쪽: 집 모양 안의 질문과 답변 -->
+  <aside class="house">
+    <p id="house-title" class="example-title">이렇게 답해 드려요</p>
+
+    <p id="my-question" class="example-question">남편은 57세, 저는 52세예요.<br>주택연금에 가입할 수 있나요?</p>
+
+    <div class="paper">
+      <p id="answer" class="example-answer">
+        네, 나이 조건은 맞아요.
+        <mark class="age">부부 중 한 명이 55세 이상</mark>이면 되거든요.
+        집은 <mark class="price">공시가격 12억 원 이하</mark>여야 해요.
+      </p>
+
+      <div id="evidence-box">
+        <dl class="evidence">
+          <div class="age-line">
+            <dt>나이</dt>
+            <dd>주택소유자 또는 배우자가 55세 이상</dd>
+          </div>
+          <div class="price-line">
+            <dt>집값</dt>
+            <dd>공시가격 등 기준가격 12억원 이하</dd>
+          </div>
+        </dl>
+
+        <p class="source">자료: 한국주택금융공사 자주하는 질문</p>
+      </div>
+    </div>
+  </aside>
+
+  <script src="script.js"></script>
+</body>
+</html>
