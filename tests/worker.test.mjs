@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import worker from "../backend/worker.js";
+
+// Worker의 요청과 응답을 로컬에서만 확인한다. 실제 API 키는 사용하지 않는다.
+function post(question) {
+  const request = new Request("https://worker.example/", {
+    method: "POST",
+    body: JSON.stringify({ question }),
+  });
+  return worker.fetch(request, { GEMINI_API_KEY: "test-only" });
+}
+
+// 모델 응답만 고정하고 자료 검색, 출처 선택, 답변 검사는 실제 Worker가 수행한다.
+function mockGemini(t, result) {
+  const prompts = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    prompts.push(body.contents[0].parts[0].text);
+    const text = JSON.stringify(result);
+    return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+  });
+  return prompts;
+}
+
+test("공백과 301자 질문은 외부 요청 전에 거절한다", async (t) => {
+  const prompts = mockGemini(t, {});
+  for (const question of ["   ", "가".repeat(301)]) {
+    assert.equal((await post(question)).status, 400);
+  }
+  assert.equal(prompts.length, 0);
+});
+
+test("두 채와 두채를 같은 자료로 연결하고 가입 나이 자료도 함께 보낸다", async (t) => {
+  const prompts = mockGemini(t, { answer: "", used: [] });
+  await post("두 채여도 가입할 수 있나요?");
+  await post("두채여도 가입할 수 있나요?");
+  const materials = prompts.map((text) => text.split("[질문]")[0]);
+  assert.equal(materials.length, 2);
+  assert.equal(materials[0], materials[1]);
+  assert.match(materials[0], /주택 가격과 주택 수/);
+  assert.match(materials[0], /가입 나이와 국적/);
+});
+
+test("유효한 자료 번호가 없으면 모델의 답변을 내보내지 않는다", async (t) => {
+  mockGemini(t, { answer: "근거 없는 답변", used: [999] });
+  const data = await (await post("보증료가 궁금해요")).json();
+  assert.deepEqual(data.sources, []);
+  assert.match(data.answer, /공식 자료에서 답을 찾지 못했어요/);
+  assert.doesNotMatch(data.answer, /근거 없는 답변/);
+});
+
+test("숫자가 질문과 선택한 자료에 모두 없으면 답변에 경고를 붙인다", async (t) => {
+  const answer = "가입 나이는 999세입니다.";
+  mockGemini(t, { answer, used: [1] });
+  const data = await (await post("가입 나이가 궁금해요")).json();
+  assert.equal(data.sources[0].title, "가입 나이와 국적");
+  assert.equal(data.answer, answer);
+  assert.equal(data.check.passed, false);
+  assert.match(data.check.problems.join(" "), /999세/);
+});
+
+test("가입 가능 여부를 물었을 때 주택 가격 조건 누락을 표시한다", async (t) => {
+  mockGemini(t, { answer: "55세 이상이면 돼요.", used: [1, 2] });
+  const data = await (await post("주택연금 가입 조건에 맞으면 가입할 수 있나요?")).json();
+  assert.equal(data.check.passed, false);
+  assert.match(data.check.problems.join(" "), /주택 가격 조건/);
+});
+
+test("답변에 지정된 자료만 반환하고 검사 결과를 함께 보낸다", async (t) => {
+  mockGemini(t, { answer: "월지급금은 나이와 주택가격에 따라 정해져요.", used: [1] });
+  const data = await (await post("매달 받는 금액은 얼마인가요?")).json();
+  assert.deepEqual(data.sources.map((s) => s.title), ["매달 받는 금액이 정해지는 기준"]);
+  assert.deepEqual(data.check, { passed: true, problems: [] });
+});
+
+test("금액 기준에 공시가격이라는 설명이 없으면 경고한다", async (t) => {
+  mockGemini(t, { answer: "집값 기준은 12억 원이에요.", used: [1] });
+  const data = await (await post("주택 가격 기준은 얼마인가요?")).json();
+  assert.equal(data.sources[0].title, "주택 가격과 주택 수");
+  assert.equal(data.check.passed, false);
+  assert.match(data.check.problems.join(" "), /공시가격 등의 기준/);
+});
+
+test("공시가격이 기준을 초과했는데 답변이 이를 짚지 않으면 경고한다", async (t) => {
+  mockGemini(t, { answer: "공시가격을 확인해 주세요.", used: [1] });
+  const data = await (await post("공시가격 13억 원인 주택은 어떤가요?")).json();
+  assert.equal(data.sources[0].title, "주택 가격과 주택 수");
+  assert.equal(data.check.passed, false);
+  assert.match(data.check.problems.join(" "), /넘는다는 점/);
+});
