@@ -11,7 +11,7 @@
   --title: #102648;
   --text: #263b55;
   --muted: #53677f;
-  --placeholder: #647990;
+  --placeholder: #53677f;
   --page: #fff;
   --sky: #f1f8ff;
   --sky-low: #e2f2ff;
@@ -19,7 +19,7 @@
   --surface: #fff;
   --tray: #f4f8fe;
   --line: #dde8f3;
-  --outline: #bdd9f4;
+  --outline: #6a8cb0;
   --focus: #1569bd;
   --action: linear-gradient(120deg, #0765c5, #0054a6);
   --question: #0054a6;
@@ -47,7 +47,7 @@
   --surface: #1b304b;
   --tray: #10233b;
   --line: #304968;
-  --outline: #41648b;
+  --outline: #7f9fc2;
   --focus: #91c9ff;
   --action: linear-gradient(120deg, #176dca, #0054a6);
   --question: #0b60b7;
@@ -265,7 +265,7 @@ textarea::placeholder { color: var(--placeholder); opacity: 1; }
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  font-size: .9rem;
+  font-size: 1rem;
   color: var(--muted);
 }
 .hint { margin: 13px 2px 0; }
@@ -274,7 +274,7 @@ textarea::placeholder { color: var(--placeholder); opacity: 1; }
   grid-area: notice;
   text-align: center;
   color: var(--muted);
-  font-size: .86rem;
+  font-size: 1rem;
   padding: 24px 8px 30px;
 }
 
@@ -417,7 +417,7 @@ dt {
   font-size: .9rem;
 }
 .price-line dt { background: var(--sun-bg); color: var(--sun-text); }
-.source { margin-top: 22px; font-size: .86rem; }
+.source { margin-top: 22px; }
 .source::before { --icon: var(--document); margin-top: .16em; }
 #evidence-box > p:not(.source) {
   padding-top: 17px;
@@ -573,7 +573,6 @@ body:has(#submit-button:enabled) .paper:not(:has(mark)) { animation: appear .3s 
   }
   textarea { height: 65px; font-size: 1rem; padding: 6px 5px; }
   #submit-button { grid-area: 3 / 1; width: 100%; min-height: 50px; border-radius: 12px; }
-  .hint, .notice, .source { font-size: .82rem; }
   .house { padding-top: 48px; --indent: 0px; }
   .example-title { font-size: 1.08rem; }
   .example-question {
