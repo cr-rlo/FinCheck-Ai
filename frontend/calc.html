@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>내 조건으로 계산하기 - FinCheck AI</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="calc.css">
+  <script src="theme.js"></script>
+</head>
+<body class="calc">
+  <header class="top">
+    <p class="logo">FinCheck AI</p>
+    <button type="button" id="theme-button" class="theme-button">다크 모드</button>
+  </header>
+
+  <main>
+    <p class="back"><a href="index.html">← 질문하기</a></p>
+    <h1>내 조건으로 계산하기</h1>
+    <p class="lead">적은 내용은 이 화면 안에서만 계산하고 어디에도 보내지 않아요.</p>
+
+    <form id="calc-form" novalidate>
+      <div id="error-summary" class="error-summary" tabindex="-1" hidden></div>
+
+      <fieldset>
+        <legend>사람</legend>
+        <div class="field">
+          <label for="myAge">내 나이 (만)</label>
+          <span class="with-unit"><input id="myAge" name="myAge" inputmode="numeric" autocomplete="off" aria-describedby="myAge-error"> 세</span>
+          <p id="myAge-error" class="error"></p>
+        </div>
+        <div class="field">
+          <label for="spouseAge">배우자 나이 (만, 선택)</label>
+          <span class="with-unit"><input id="spouseAge" name="spouseAge" inputmode="numeric" autocomplete="off" aria-describedby="spouseAge-hint spouseAge-error"> 세</span>
+          <p id="spouseAge-hint" class="help">배우자가 없으면 비워 두세요.</p>
+          <p id="spouseAge-error" class="error"></p>
+        </div>
+        <fieldset class="field choices" id="korean" aria-describedby="korean-error">
+          <legend>부부 중 한 명은 대한민국 국민인가요?</legend>
+          <label><input type="radio" name="korean" value="yes"> 예</label>
+          <label><input type="radio" name="korean" value="no"> 아니요</label>
+          <p id="korean-error" class="error"></p>
+        </fieldset>
+      </fieldset>
+
+      <fieldset>
+        <legend>집</legend>
+        <fieldset class="field choices" id="kind" aria-describedby="kind-error">
+          <legend>맡길 집의 종류</legend>
+          <label><input type="radio" name="kind" value="house"> 아파트, 단독, 빌라</label>
+          <label><input type="radio" name="kind" value="officetel"> 주거용 오피스텔</label>
+          <label><input type="radio" name="kind" value="shop"> 상가, 토지, 분양권</label>
+          <p id="kind-error" class="error"></p>
+        </fieldset>
+        <div class="field">
+          <label for="price">맡길 집의 시세</label>
+          <span class="with-unit"><input id="price" name="price" inputmode="decimal" autocomplete="off" aria-describedby="price-hint price-error"> 억 원</span>
+          <p id="price-hint" class="help" data-hint="예: 4억 5천만 원이면 4.5">예: 4억 5천만 원이면 4.5</p>
+          <p id="price-error" class="error"></p>
+        </div>
+        <div class="field">
+          <label for="publicPrice">맡길 집의 공시가격</label>
+          <span class="with-unit"><input id="publicPrice" name="publicPrice" inputmode="decimal" autocomplete="off" aria-describedby="publicPrice-hint publicPrice-error"> 억 원</span>
+          <p id="publicPrice-hint" class="help" data-hint="나라에서 해마다 정하는 가격이에요. 가입할 수 있는지 볼 때 써요.">나라에서 해마다 정하는 가격이에요. 가입할 수 있는지 볼 때 써요.</p>
+          <p id="publicPrice-error" class="error"></p>
+          <details>
+            <summary>공시가격은 어디서 보나요?</summary>
+            <p><a href="https://www.realtyprice.kr/" target="_blank" rel="noopener">부동산공시가격 알리미</a>에서 주소로 찾을 수 있어요. 시세보다 낮은 것이 보통이에요.</p>
+          </details>
+        </div>
+        <div class="field">
+          <label for="others">다른 집의 공시가격 (선택)</label>
+          <span class="with-unit"><input id="others" name="others" autocomplete="off" aria-describedby="others-hint others-error"> 억 원</span>
+          <p id="others-hint" class="help" data-hint="집이 여러 채면 쉼표로 나눠 적어 주세요. 예: 3, 4.5">집이 여러 채면 쉼표로 나눠 적어 주세요. 예: 3, 4.5</p>
+          <p id="others-error" class="error"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>대출</legend>
+        <div class="field">
+          <label for="loan">남은 주택담보대출 (선택)</label>
+          <span class="with-unit"><input id="loan" name="loan" inputmode="decimal" autocomplete="off" aria-describedby="loan-hint loan-error"> 억 원</span>
+          <p id="loan-hint" class="help" data-hint="없으면 비워 두세요.">없으면 비워 두세요.</p>
+          <p id="loan-error" class="error"></p>
+        </div>
+        <details>
+          <summary>주택연금 이자율 바꾸기 (연 <span id="rate-now">4.59</span>%로 계산)</summary>
+          <div class="field">
+            <label for="rate">주택연금 이자율</label>
+            <span class="with-unit"><input id="rate" name="rate" inputmode="decimal" autocomplete="off" value="4.59" aria-describedby="rate-hint rate-error"> %</span>
+            <p id="rate-hint" class="help">2026년 12월에 발표된 COFIX 3.74%에 0.85%를 더한 값이에요. COFIX는 은행들이 돈을 빌려 오는 평균 금리예요.</p>
+            <p id="rate-error" class="error"></p>
+          </div>
+        </details>
+      </fieldset>
+
+      <button class="primary">계산하기</button>
+    </form>
+
+    <p id="stale" class="stale" role="status"></p>
+    <section id="result" aria-labelledby="result-title" hidden></section>
+    <p class="notice">개인 학습용 프로젝트이며 한국주택금융공사의 공식 서비스가 아닙니다. 실제 금액은 공사의 심사로 정해집니다.</p>
+  </main>
+  <script type="module" src="calc-page.js"></script>
+</body>
+</html>

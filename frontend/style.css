@@ -280,6 +280,10 @@ textarea::placeholder { color: var(--placeholder); opacity: 1; }
   padding: 24px 8px 30px;
 }
 
+/* 계산 화면으로 가는 링크 */
+.calc-link { margin: 14px 2px 0; }
+.calc-link a { display: inline-block; padding-block: 8px; color: var(--blue); font-weight: 700; text-underline-offset: 3px; }
+
 /* 4. 대화창. mark가 들어 있는 최초 예시에만 ‘예시’ 표시 */
 .house {
   grid-area: chat;
@@ -635,6 +639,7 @@ body:has(#submit-button:enabled) .paper:not(:has(mark)) { animation: appear .3s 
   --moon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20%3E%3Cpath%20d%3D%22M21%2014A9.6%209.6%200%200%201%2010%203A9.6%209.6%200%201%200%2021%2014Z%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
   --sun: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20%3E%3Cpath%20d%3D%22M17%2012a5%205%200%201%201-10%200a5%205%200%201%201%2010%200M12%201V3M12%2021V23M1%2012H3M21%2012H23M4%204L5.5%205.5M18.5%2018.5L20%2020M4%2020L5.5%2018.5M18.5%205.5L20%204%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
   --lock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20%3E%3Cpath%20d%3D%22M6%2010V7a6%206%200%200%201%2012%200v3M5%2010H19Q21%2010%2021%2012V20Q21%2022%2019%2022H5Q3%2022%203%2020V12Q3%2010%205%2010ZM12%2015V17%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
+  --alert: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20%3E%3Cpath%20d%3D%22M12%204L21.5%2020H2.5ZM12%2010.5V14.5M12%2017.2V17.3%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
   --document: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20%3E%3Cpath%20d%3D%22M5%202H14L20%208V22H5ZM14%202V8H20M9%2012H16M9%2016H15%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E");
   --symbol: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-4%20-4%2039%2039%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M0%2017L16%203L25%2011M4%2017V30H25V22%22%20stroke%3D%22%230054A6%22%20stroke-width%3D%225.5%22%2F%3E%3Cpath%20d%3D%22M12%2017L17%2022L31%208%22%20stroke%3D%22%235BB431%22%20stroke-width%3D%224.6%22%2F%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%221%22%20r%3D%223%22%20fill%3D%22%23f7941e%22%2F%3E%3C%2Fsvg%3E");
   --landscape: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20756%20240%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20fill%3D%22%23C7E4FD%22%20d%3D%22M0%20139Q130%2096%20310%20170T756%20127V250H0Z%22%2F%3E%3Cpath%20fill%3D%22%23B2D8FD%22%20d%3D%22M0%20168Q133%20211%20354%20189T756%20165V250H0Z%22%2F%3E%3Cpath%20fill%3D%22%23E6F4FF%22%20d%3D%22M0%20205Q100%20170%20382%20204T756%20175V250H0Z%22%2F%3E%3Cpath%20fill%3D%22white%22%20opacity%3D%22.78%22%20d%3D%22M72%2099q4-12%2020-11c6-33%2055-33%2062-3q20-1%2023%2014ZM550%2055q4-12%2021-12c7-27%2047-29%2053%200q17-1%2023%2012Z%22%2F%3E%3C%2Fsvg%3E");

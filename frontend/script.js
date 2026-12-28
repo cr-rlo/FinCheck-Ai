@@ -2,9 +2,6 @@
 const SERVER_URL = "https://fincheck-ai.ek789200.workers.dev/";
 
 // 2. HTML에서 필요한 것 찾아오기
-const page = document.documentElement;
-const themeButton = document.querySelector("#theme-button");
-
 const questionInput = document.querySelector("#question");
 const submitButton = document.querySelector("#submit-button");
 const message = document.querySelector("#message");
@@ -19,18 +16,7 @@ const PRIVACY = message.textContent; // 평소에 보여 주는 개인정보 안
 const LONG_WAIT = 10000; // 이만큼 기다리면 멈추는 버튼 보여 주기: 10초
 let waiting = null; // 지금 기다리는 요청
 
-// 3. 화면 모드 버튼을 누르면 밝기 바꾸기
-themeButton.addEventListener("click", () => {
-  if (page.dataset.theme === "dark") {
-    page.dataset.theme = "light";
-    themeButton.textContent = "다크 모드";
-  } else {
-    page.dataset.theme = "dark";
-    themeButton.textContent = "라이트 모드";
-  }
-});
-
-// 4. 서버에 질문을 보내고 답변 받아오기
+// 3. 서버에 질문을 보내고 답변 받아오기
 async function getAnswer(question, signal) {
   const response = await fetch(SERVER_URL, {
     method: "POST",
@@ -46,7 +32,7 @@ async function getAnswer(question, signal) {
   return await response.json();
 }
 
-// 5. 검사 결과와 답변에 사용한 공식 자료를 화면에 보여 주기
+// 4. 검사 결과와 답변에 사용한 공식 자료를 화면에 보여 주기
 function showEvidence(sources, check) {
   evidenceBox.replaceChildren(); // 예전 근거 지우기
 
@@ -100,19 +86,30 @@ function showEvidence(sources, check) {
   note.textContent = "한국주택금융공사 공개 자료를 짧게 정리한 내용이에요.";
 
   evidenceBox.append(result, list, note);
+
+  // 금액에 관한 답이면 계산 화면으로 이어 주기
+  if (sources.some((source) => source.title === "매달 받는 금액이 정해지는 기준")) {
+    const calc = document.createElement("p");
+    calc.className = "calc-link";
+    const link = document.createElement("a");
+    link.href = "calc.html";
+    link.textContent = "내 조건으로 매달 받는 돈 계산하기";
+    calc.append(link);
+    evidenceBox.append(calc);
+  }
   evidenceBox.hidden = false;
 }
 
-// 6. 300자를 꽉 채우면 더 적을 수 없다고 알려 주기
+// 5. 300자를 꽉 채우면 더 적을 수 없다고 알려 주기
 questionInput.addEventListener("input", () => {
   const full = questionInput.value.length >= questionInput.maxLength;
   message.textContent = full ? "질문은 300자까지 적을 수 있어요. 넘는 글은 잘려요." : PRIVACY;
 });
 
-// 7. 그만 기다리기 버튼을 눌렀을 때
+// 6. 그만 기다리기 버튼을 눌렀을 때
 stopButton.addEventListener("click", () => waiting?.abort());
 
-// 8. 답변 확인하기 버튼을 눌렀을 때
+// 7. 답변 확인하기 버튼을 눌렀을 때
 submitButton.addEventListener("click", async () => {
   const question = questionInput.value.trim();
 
