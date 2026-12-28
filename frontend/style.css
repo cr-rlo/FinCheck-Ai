@@ -270,6 +270,8 @@ textarea::placeholder { color: var(--placeholder); opacity: 1; }
 }
 .hint { margin: 13px 2px 0; }
 .hint::before { --icon: var(--lock); margin-top: .17em; }
+.ai-note { margin-top: 6px; }
+.ai-note::before { --icon: var(--document); }
 .notice {
   grid-area: notice;
   text-align: center;
@@ -392,6 +394,17 @@ mark {
 .age { --stripe: var(--leaf-mark); }
 .age::before { content: "\A"; white-space: pre; }
 .price { --stripe: var(--sun-mark); }
+
+/* 10초 넘게 걸릴 때만 나오는 버튼 */
+.stop-button {
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 18px;
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--title);
+}
 
 /* 5. 원래 HTML의 예시 근거와 JS가 추가하는 실제 출처 */
 .evidence { display: grid; gap: 12px; }

@@ -12,7 +12,12 @@ const message = document.querySelector("#message");
 const houseTitle = document.querySelector("#house-title");
 const myQuestion = document.querySelector("#my-question");
 const answer = document.querySelector("#answer");
+const stopButton = document.querySelector("#stop-button");
 const evidenceBox = document.querySelector("#evidence-box");
+
+const PRIVACY = message.textContent; // 평소에 보여 주는 개인정보 안내
+const LONG_WAIT = 10000; // 이만큼 기다리면 멈추는 버튼 보여 주기: 10초
+let waiting = null; // 지금 기다리는 요청
 
 // 3. 화면 모드 버튼을 누르면 밝기 바꾸기
 themeButton.addEventListener("click", () => {
@@ -26,11 +31,12 @@ themeButton.addEventListener("click", () => {
 });
 
 // 4. 서버에 질문을 보내고 답변 받아오기
-async function getAnswer(question) {
+async function getAnswer(question, signal) {
   const response = await fetch(SERVER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question: question }),
+    signal: signal, // 그만 기다리기를 누르면 요청 끊기
   });
 
   if (!response.ok) {
@@ -97,7 +103,16 @@ function showEvidence(sources, check) {
   evidenceBox.hidden = false;
 }
 
-// 6. 답변 확인하기 버튼을 눌렀을 때
+// 6. 300자를 꽉 채우면 더 적을 수 없다고 알려 주기
+questionInput.addEventListener("input", () => {
+  const full = questionInput.value.length >= questionInput.maxLength;
+  message.textContent = full ? "질문은 300자까지 적을 수 있어요. 넘는 글은 잘려요." : PRIVACY;
+});
+
+// 7. 그만 기다리기 버튼을 눌렀을 때
+stopButton.addEventListener("click", () => waiting?.abort());
+
+// 8. 답변 확인하기 버튼을 눌렀을 때
 submitButton.addEventListener("click", async () => {
   const question = questionInput.value.trim();
 
@@ -113,21 +128,41 @@ submitButton.addEventListener("click", async () => {
   myQuestion.textContent = question;
   answer.textContent = "답변을 가져오고 있어요...";
   evidenceBox.hidden = true;
-  message.textContent = "이름, 전화번호 같은 개인정보는 적지 마세요.";
-  myQuestion.scrollIntoView({ behavior: "smooth", block: "center" });
+  message.textContent = PRIVACY;
+
+  // 기기에서 "움직임 줄이기"를 켠 사람에게는 부드럽게 넘기지 않고 바로 보여 주기
+  const lessMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  myQuestion.scrollIntoView({ behavior: lessMotion ? "auto" : "smooth", block: "center" });
 
   // 기다리는 동안 버튼을 또 누르지 못하게 막기
   submitButton.disabled = true;
+  waiting = new AbortController();
+  const { signal } = waiting;
+
+  // 10초가 지나면 알려 주고, 멈추는 버튼 보여 주기
+  const longWait = setTimeout(() => {
+    answer.textContent = "조금 더 걸리고 있어요...";
+    stopButton.hidden = false;
+  }, LONG_WAIT);
 
   try {
-    const data = await getAnswer(question);
+    const data = await getAnswer(question, signal);
     answer.textContent = data.answer;
     showEvidence(data.sources ?? [], data.check);
-    questionInput.value = "";
+
+    // 답을 받았고, 그사이 새 질문을 적지 않았을 때만 입력칸 비우기
+    const gotAnswer = data.sources?.length > 0;
+    if (gotAnswer && questionInput.value.trim() === question) questionInput.value = "";
   } catch (error) {
-    console.error(error);
-    answer.textContent = "서버와 연결하지 못했어요. 잠시 후 다시 눌러 주세요.";
+    if (signal.aborted) {
+      answer.textContent = "기다리기를 멈췄어요. 질문은 그대로 있으니 다시 눌러도 돼요.";
+    } else {
+      console.error(error);
+      answer.textContent = "답변을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 계속 안 되면 한국주택금융공사(1688-8114)에 문의해 주세요.";
+    }
   } finally {
+    clearTimeout(longWait);
+    stopButton.hidden = true;
     submitButton.disabled = false;
   }
 });

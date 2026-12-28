@@ -25,7 +25,8 @@
         <textarea id="question" maxlength="300" placeholder="예: 집이 두 채여도 가입할 수 있나요?"></textarea>
         <button id="submit-button">답변 확인하기</button>
       </div>
-      <p id="message" class="hint" role="status">이름, 전화번호 같은 개인정보는 적지 마세요.</p>
+      <p id="message" class="hint" role="status">질문은 Google AI로 보내져요. 이름, 전화번호 같은 개인정보는 적지 마세요.</p>
+      <p class="hint ai-note">AI가 공사 자료를 보고 답해요. 중요한 내용은 공사(1688-8114)에 확인하세요.</p>
     </div>
 
     <p class="notice">개인 학습용 프로젝트이며 한국주택금융공사의 공식 서비스가 아닙니다.</p>
@@ -38,11 +39,12 @@
     <p id="my-question" class="example-question">남편은 57세, 저는 52세예요.<br>주택연금에 가입할 수 있나요?</p>
 
     <div class="paper">
-      <p id="answer" class="example-answer">
+      <p id="answer" class="example-answer" role="status">
         네, 나이 조건은 맞아요.
         <mark class="age">부부 중 한 명이 55세 이상</mark>이면 되거든요.
         집은 <mark class="price">공시가격 12억 원 이하</mark>여야 해요.
       </p>
+      <button type="button" id="stop-button" class="stop-button" hidden>그만 기다리기</button>
 
       <div id="evidence-box">
         <dl class="evidence">
