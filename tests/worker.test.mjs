@@ -140,3 +140,21 @@ test("1분에 10번까지만 받고, 긴 주소는 뒷부분을 바꿔도 같은
   assert.equal((await ask("2001:db8:1:3::1")).busy, undefined);
   assert.equal((await ask("203.0.113.5")).busy, undefined);
 });
+
+test("부부 중 한 명이면 되는 조건을 두 사람 모두로 바꾸면 경고한다", async (t) => {
+  const wrong = [
+    "55세 이상이어야 하고, 두 사람 모두 대한민국 국민이어야 해요.",
+    "부부 모두 55세 이상이어야 해요.",
+  ];
+  const right = [
+    "부부 중 한 명만 55세 이상이고 대한민국 국민이면 돼요.",
+    "두 사람 모두 외국인이면 가입할 수 없어요.",
+    "두 분 모두 55세 이상이라 나이 조건은 맞아요.",
+  ];
+  for (const answer of [...wrong, ...right]) {
+    mockGemini(t, { answer, used: [1] });
+    const data = await (await post("나이와 국적 조건이 궁금해요")).json();
+    assert.equal(/한 명만 맞으면/.test(data.check.problems.join(" ")), wrong.includes(answer), answer);
+    t.mock.reset();
+  }
+});
