@@ -137,6 +137,8 @@ const RULES = `
 - 자료에 "공시가격 등"이라고 적혀 있으면 "공시가격 등"으로, "주택가격"이라고 적혀 있으면 "주택가격"으로 그대로 써.
 - 결론부터 말해. 질문에 나온 나이, 공시가격, 주택 수가 조건에 맞지 않으면 "가입하기 어려워요"라고 먼저 분명히 말해.
 - 질문에 나온 조건이 맞으면 그 조건은 맞다고 말하고, 가입된다고 단정하지 말고 나이 조건과 주택 조건을 둘 다 알려 줘.
+- [확인된 사실]이 있으면 그 판단을 그대로 따라. 다르게 판단하지 말고, 확인된 사실이라는 말은 답변에 쓰지 마.
+- 자료에 가입할 수 없다고 적힌 집을 물으면 그것도 답이야. 가입할 수 없다고 답하고 그 자료 번호를 used에 넣어.
 - 주택이 여러 채일 때는 공시가격 등을 "합한 금액"이라고 꼭 써.
 - 줄임말, 반말, 오타가 있어도 질문의 뜻을 헤아려서 답해.
 - used에는 답변에 실제로 사용한 자료의 번호만 넣어.
@@ -159,9 +161,56 @@ function officialPriceTotal(question) {
   const part = clean.split("공시가격")[1]?.split(/시세|대출/)[0] ?? "";
   const prices = [...part.matchAll(/(\d+(?:\.\d+)?)억(?:(\d)천)?/g)] // "7억", "6억5천"
     .map(([, eok, thousand]) => Number(eok) + Number(thousand ?? 0) / 10);
-  const several = /[두세]채|[2-9]채|[두세]집|[2-9]주택|각각/.test(clean);
+  const several = /두챈|세챈|[세네]채|두채|[2-9]채|[두세]집|[2-9]주택|각각/.test(clean);
   const total = several ? prices.reduce((sum, price) => sum + price, 0) : (prices[0] ?? 0);
   return Number(total.toFixed(1)); // 0.1 + 0.2 같은 계산의 작은 오차 없애기
+}
+
+// 질문에 나온 나이 모두 꺼내기: "57세", "52살"
+function findAges(question) {
+  return [...removeSpaces(question).matchAll(/(\d{2,3})(?:세|살)/g)].map((found) => Number(found[1]));
+}
+
+// 집이 두 채라고 했는지
+function hasTwoHouses(question) {
+  return /두채|두챈|2채|두집|2주택/.test(removeSpaces(question));
+}
+
+// "가입할 수 있나요?"처럼 가입 가능 여부를 묻는 질문인지
+function asksToJoin(question) {
+  const clean = removeSpaces(question);
+  return /가능|돼|되나|되요|되는지|됩니까|될까|됨|할수있/.test(clean) && !/몇살|외국인|국적|해지|재가입|다시가입/.test(clean);
+}
+
+// 공시가격 없이 시세만 적었는지
+function hasOnlyMarketPrice(question) {
+  const clean = removeSpaces(question);
+  return !clean.includes("공시가격") && /(?:시세|집값|매매가|실거래가)\D{0,6}\d+(?:\.\d+)?억|억(?:원)?(?:짜리)?(?:집|아파트|빌라|주택(?!담보|연금))/.test(clean);
+}
+
+// 나이와 공시가격은 AI가 잘못 판단할 수 있어서, 서버가 먼저 비교해 알려 주기
+function checkQuestion(question) {
+  if (!asksToJoin(question)) return [];
+  const facts = [];
+  const ages = findAges(question);
+  const oldest = Math.max(...ages);
+  if (ages.length > 0 && oldest >= 55) {
+    facts.push(`${oldest}세가 55세 이상이라 나이 조건은 맞는다. 첫 문장에서 나이 조건은 맞는다고 말하고, 이어서 공시가격 등의 조건을 알려 줘.`);
+  } else if (ages.length > 0) {
+    facts.push(`질문에 나온 나이(${ages.join("세, ")}세)는 모두 55세보다 적다. 가입하기 어렵다고 먼저 말하고, 부부 중 한 명이 55세 이상이어야 한다고 알려 줘.`);
+  }
+
+  const total = officialPriceTotal(question);
+  if (total > 12 && hasTwoHouses(question)) {
+    facts.push(`공시가격의 합계는 ${total}억 원으로 12억 원을 넘는다. 2주택자이므로 3년 이내에 1주택을 처분하는 조건으로 가입할 수 있다는 것과 나이 조건을 꼭 답해.`);
+  } else if (total > 12) {
+    facts.push(`공시가격은 ${total}억 원으로 12억 원을 넘어 가입하기 어렵다. 1주택을 처분하는 조건은 2주택자에게만 해당한다.`);
+  } else if (total > 0) {
+    facts.push(`공시가격은 ${total}억 원으로 12억 원 이하라서 주택 가격 조건에 맞는다. 나이 조건도 함께 알려 줘.`);
+  } else if (hasOnlyMarketPrice(question)) {
+    facts.push("가입 기준은 시세가 아니라 공시가격 등이다. 어렵다고 단정하지 말고, 공시가격 등이 12억 원 이하인지 확인하라고 답해. 부부 중 한 명이 55세 이상이어야 한다는 조건도 알려 줘.");
+  }
+  return facts;
 }
 
 // AI 답변을 공식 자료와 대조해서 문제점 찾기
@@ -188,12 +237,14 @@ function checkAnswer(answer, sources, question) {
 
   // 검사 3. "가입할 수 있나요?"에 답할 때 나이와 주택 조건이 둘 다 있는지
   const cleanQuestion = removeSpaces(question);
-  const asksToJoin =
-    /가능|돼|되나|되요|되는지|됩니까|될까|됨|할수있/.test(cleanQuestion) &&
-    !/몇살|외국인|국적|해지|재가입|다시가입/.test(cleanQuestion);
   const usedJoinData = sources.some((source) => [AGE_TITLE, HOUSE_TITLE].includes(source.title));
 
-  if (asksToJoin && usedJoinData) {
+  // 나이나 가격 하나만 안 맞아도 가입하기 어려우므로, 그렇게 답했으면 나머지 조건은 없어도 된다
+  const ages = findAges(question);
+  const cannotJoin = (ages.length > 0 && Math.max(...ages) < 55) || (total > 12 && !hasTwoHouses(question));
+  const saidNo = /어렵|어려|수없|안돼|안됩|불가/.test(removeSpaces(answer));
+
+  if (asksToJoin(question) && usedJoinData && !(cannotJoin && saidNo)) {
     if (!answer.includes("55세")) problems.push("나이 조건도 확인해야 해요.");
     if (!answer.includes("공시가격")) problems.push("주택 가격 조건도 확인해야 해요.");
   }
@@ -202,10 +253,24 @@ function checkAnswer(answer, sources, question) {
   if (total > 12 && !/어렵|어려|수없|안돼|안됩|불가|처분/.test(removeSpaces(answer))) {
     problems.push("공시가격이 12억 원을 넘는다는 점을 분명히 말하지 않았어요.");
   }
+  if (total > 12 && hasTwoHouses(question) && !answer.includes("처분")) {
+    problems.push("한 채를 3년 이내에 처분하면 가입할 수 있다는 예외가 빠졌어요.");
+  }
+  if (total > 12 && !hasTwoHouses(question) && !saidNo) {
+    problems.push("처분하는 조건은 2주택자에게만 해당해요.");
+  }
 
   // 검사 5. 부부 중 한 명만 맞으면 되는 조건을 "두 사람 모두"로 바꾸지 않았는지
   if (/(?:모두|둘다)(?:만?55세이상|(?:대한민국|한국)(?:국민|국적))이?(?:어|여|셔)야/.test(removeSpaces(answer))) {
     problems.push("나이와 국적은 부부 중 한 명만 맞으면 돼요.");
+  }
+
+  // 검사 6. 나이가 맞거나 시세만 적었는데 가입하기 어렵다고 단정하지 않았는지 (나이와 주택 자료만 쓴 답일 때)
+  const onlyJoinData = sources.every((source) => [AGE_TITLE, HOUSE_TITLE].includes(source.title));
+  const startsWithNo = /가입하기어려|가입할수없/.test(removeSpaces(answer.split(".")[0]));
+  if (asksToJoin(question) && onlyJoinData && startsWithNo && !cannotJoin && total <= 12) {
+    if (hasOnlyMarketPrice(question)) problems.push("시세가 아니라 공시가격 등으로 판단해야 해요.");
+    else if (ages.length > 0) problems.push("부부 중 한 명이 55세 이상이면 나이 조건은 맞아요.");
   }
 
   return { passed: problems.length === 0, problems };
@@ -364,7 +429,8 @@ export default {
     // 6. 공식 자료를 찾아 번호를 붙이고, 질문과 함께 AI에게 보내기
     const docs = findDocs(question);
     const materials = docs.map((doc, i) => `${i + 1}. (${doc.title}) ${doc.text}`).join("\n");
-    const prompt = `[공식 자료]\n${materials}\n\n[질문]\n${question}`;
+    const facts = checkQuestion(question).map((fact) => `- ${fact}`).join("\n");
+    const prompt = `[공식 자료]\n${materials}\n\n${facts ? `[확인된 사실]\n${facts}\n\n` : ""}[질문]\n${question}`;
 
     try {
       const result = await askGemini(prompt, env.GEMINI_API_KEY);

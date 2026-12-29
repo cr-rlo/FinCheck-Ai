@@ -158,3 +158,60 @@ test("부부 중 한 명이면 되는 조건을 두 사람 모두로 바꾸면 �
     t.mock.reset();
   }
 });
+
+test("서버가 나이와 공시가격을 비교해 AI에게 알려 준다", async (t) => {
+  const prompts = mockGemini(t, { answer: "", used: [] });
+  await post("남편은 57세, 저는 52세인데 가입할 수 있나요?");
+  await post("저 50살, 남편 53살인데 가입돼요?");
+  await post("공시가격 7억, 6억 두 채인데 가입할 수 있나요?");
+  await post("공시가격 5억 집인데 가입할 수 있나요?");
+  await post("보증료가 궁금해요");
+  assert.match(prompts[0], /57세가 55세 이상이라 나이 조건은 맞는다/);
+  assert.match(prompts[1], /50세, 53세\)는 모두 55세보다 적다/);
+  assert.match(prompts[2], /합계는 13억 원으로 12억 원을 넘는다.*처분/);
+  assert.match(prompts[3], /5억 원으로 12억 원 이하/);
+  assert.doesNotMatch(prompts[4], /확인된 사실/);
+});
+
+test("나이 조건이 맞는 부부에게 어렵다고 답하면 경고한다", async (t) => {
+  const question = "남편은 57세, 저는 52세인데 가입할 수 있나요?";
+  const age = /나이 조건은 맞아요/; // 일치하는 단어가 없어 전체 자료를 보내므로 나이는 2번, 주택은 3번이다
+  mockGemini(t, { answer: "가입하기 어려워요. 부부 중 한 명이 55세 이상이면 가입할 수 있습니다.", used: [2, 3] });
+  assert.match((await (await post(question)).json()).check.problems.join(" "), age);
+  t.mock.reset();
+  mockGemini(t, { answer: "네, 나이 조건은 맞아요. 부부 중 한 명이 55세 이상이면 되고, 공시가격 등이 12억 원 이하여야 해요.", used: [2, 3] });
+  assert.equal((await (await post(question)).json()).check.passed, true);
+});
+
+test("두 채의 합계가 기준을 넘으면 처분 조건이 빠졌는지 확인한다", async (t) => {
+  mockGemini(t, { answer: "합한 공시가격이 12억 원을 넘어서 가입하기 어려워요. 나이는 55세 이상이어야 해요.", used: [1, 2] });
+  const data = await (await post("공시가격 7억, 6억 두 채인데 가입할 수 있나요?")).json();
+  assert.match(data.check.problems.join(" "), /예외가 빠졌어요/);
+});
+
+test("시세만 적은 질문은 공시가격을 확인하라고 안내한다", async (t) => {
+  const question = "시세 14억 집인데 가입할 수 있나요?";
+  const prompts = mockGemini(t, { answer: "가입하기 어려워요. 공시가격 등이 12억 원 이하이고 55세 이상이어야 해요.", used: [2, 3] });
+  const data = await (await post(question)).json();
+  assert.match(prompts[0], /시세가 아니라 공시가격/);
+  assert.match(data.check.problems.join(" "), /시세가 아니라/);
+  await post("집에 주택담보대출이 2억 원 남아 있는데 가입할 수 있나요?");
+  assert.doesNotMatch(prompts[1], /확인된 사실/);
+  await post("저는 70세, 집 시세가 5억 원이면 매달 얼마 받나요?");
+  assert.doesNotMatch(prompts[2], /확인된 사실/);
+});
+
+test("세 채의 합계가 기준을 넘으면 처분 조건으로 가입된다고 하지 않는다", async (t) => {
+  const question = "집이 세 채고 공시가격 합치면 14억인데 돼요?";
+  const prompts = mockGemini(t, { answer: "공시가격 합계가 12억 원을 넘어도 1주택을 처분하는 조건으로 가입돼요. 55세 이상이어야 해요.", used: [1, 2] });
+  assert.match((await (await post(question)).json()).check.problems.join(" "), /2주택자에게만/);
+  assert.match(prompts[0], /2주택자에게만/);
+});
+
+test("한 조건이 안 맞아 어렵다고 바르게 답하면 다른 조건이 없어도 경고하지 않는다", async (t) => {
+  mockGemini(t, { answer: "가입하기 어려워요. 공시가격이 12억 원을 넘어요.", used: [1, 2] });
+  assert.deepEqual((await (await post("공시가격 15억 아파트 한 채인데 가능해요?")).json()).check.problems, []);
+  t.mock.reset();
+  mockGemini(t, { answer: "가입하기 어려워요. 부부 중 한 명이 55세 이상이어야 해요.", used: [2] });
+  assert.deepEqual((await (await post("저는 50살이고 남편은 53살인데 가입돼요?")).json()).check.problems, []);
+});
