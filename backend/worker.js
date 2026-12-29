@@ -89,9 +89,16 @@ const DATA = [
     text: "주택연금 지킴이 통장은 월지급금 중 250만 원 이하의 금액이 압류되지 않도록 보호하는 주택연금 수령 전용 통장이다.",
     url: FAQ,
   },
+  {
+    title: "공시가격과 시세의 차이",
+    keywords: ["공시가격과 시세", "공시가격이랑 시세", "시세와 공시가격", "시세랑 공시가격"],
+    text: "공시가격은 정부가 공시한 주택가격이고, 시세는 시장에서 형성되는 가격 수준이라 서로 같지 않을 수 있다. 주택연금 가입 시에는 공시가격 등의 주택가격 기준을 확인하고, 월지급금 산정에 쓰는 담보주택가격은 공사가 인정하는 인터넷 시세, 공시가격 또는 감정평가액 등의 평가 기준에 따라 정한다. 매매 희망가격을 그대로 적용하는 것은 아니다.",
+    url: "https://www.hf.go.kr/cms/etcResourceDown.do?key=%24cms%24NIewTgpghgdg+gCRAWwnAChGBnAlieARRgEE4AmABnIFYBGSugZgDoAHAEwDMg&site=%24cms%24NYeyA#page=41",
+  },
 ];
 
 const AGE_TITLE = "가입 나이와 국적";
+const PRICE_TITLE = "공시가격과 시세의 차이";
 const HOUSE_TITLE = "주택 가격과 주택 수";
 
 // 띄어쓰기를 없애서 "두 채"와 "두채"를 똑같이 보기
@@ -102,6 +109,13 @@ function removeSpaces(text) {
 // 핵심 단어로 관련 자료를 최대 3개 찾기. 하나도 없으면 자료 전체를 주기
 function findDocs(question) {
   const cleanQuestion = removeSpaces(question);
+
+  // 두 가격의 뜻이나 차이를 묻는 질문에는 해당 설명 자료를 먼저 사용한다.
+  if (/공시가격/.test(cleanQuestion) && /시세|시장가격|실거래가/.test(cleanQuestion)
+      && /같|차이|다르|다른|구분|뭐|무슨/.test(cleanQuestion)
+      && !asksToJoin(question)) {
+    return DATA.filter((doc) => doc.title === PRICE_TITLE);
+  }
 
   const found = DATA
     .map((doc) => {
@@ -168,7 +182,15 @@ function officialPriceTotal(question) {
 
 // 질문에 나온 나이 모두 꺼내기: "57세", "52살"
 function findAges(question) {
-  return [...removeSpaces(question).matchAll(/(\d{2,3})(?:세|살)/g)].map((found) => Number(found[1]));
+  // 음수 부호와 소수점까지 읽어 비정상 입력이 정상 나이로 바뀌지 않게 한다.
+  const normalized = question.normalize("NFKC").replace(/[−–—]/g, "-");
+  return [...normalized.matchAll(/([+-]?\s*\d+(?:\.\d+)?)\s*(?:세|살)/g)]
+    .map((found) => Number(removeSpaces(found[1])));
+}
+
+function hasInvalidAge(question) {
+  // 130은 입력 오류 확인용 범위이며, HF의 가입 상한을 뜻하지 않는다.
+  return findAges(question).some((age) => !Number.isInteger(age) || age < 0 || age > 130);
 }
 
 // 집이 두 채라고 했는지
@@ -419,6 +441,14 @@ export default {
     const ip = request.headers.get("CF-Connecting-IP");
     if (ip && isTooMany(ip)) {
       return Response.json({ answer: TOO_MANY, sources: [], busy: true }, { headers });
+    }
+
+    // 비정상 나이는 AI 호출 및 가입 판단보다 먼저 확인한다.
+    if (hasInvalidAge(question)) {
+      return Response.json({
+        answer: "적어 주신 나이가 올바른지 확인해 주세요. 만 나이를 0 이상의 정수로 다시 입력해 주세요.",
+        sources: [],
+      }, { headers });
     }
 
     // 5. 숨겨 둔 API 키가 있는지 확인하기

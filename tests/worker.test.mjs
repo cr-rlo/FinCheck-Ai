@@ -215,3 +215,33 @@ test("한 조건이 안 맞아 어렵다고 바르게 답하면 다른 조건이
   mockGemini(t, { answer: "가입하기 어려워요. 부부 중 한 명이 55세 이상이어야 해요.", used: [2] });
   assert.deepEqual((await (await post("저는 50살이고 남편은 53살인데 가입돼요?")).json()).check.problems, []);
 });
+test("공시가격과 시세의 차이는 전용 공식 자료를 검색한다", async (t) => {
+  const answer = "공시가격과 시세는 다를 수 있어요. 가입 가격 기준과 월지급금 산정에 쓰는 담보주택 평가액은 구분해요.";
+  const prompts = mockGemini(t, { answer, used: [1] });
+  const data = await (await post("공시가격이랑 시세는 같은거 아닌가요?")).json();
+  assert.match(prompts[0], /공시가격과 시세의 차이/);
+  assert.equal(data.sources[0].title, "공시가격과 시세의 차이");
+  assert.equal(data.check.passed, true);
+});
+
+test("음수, 너무 큰 연령, 소수 나이는 모델 호출 전에 거절한다", async (t) => {
+  const prompts = mockGemini(t, {});
+  for (const question of ["-64세인데 가입가능한가요", "−64세인데 가입할 수 있나요?", "－64살인데 가입돼요?", "200세인데 가입가능한가요", "54.5세인데 가입돼요?", "남편 57세, 아내 -52세인데 가입할 수 있나요?"]) {
+    const data = await (await post(question)).json();
+    assert.match(data.answer, /나이가 올바른지 확인/);
+    assert.deepEqual(data.sources, []);
+    assert.equal(data.check, undefined);
+  }
+  assert.equal(prompts.length, 0);
+});
+
+test("유효한 0세, 54세, 55세 및 57세·52세의 나이 조건은 기존 방식으로 판정한다", async (t) => {
+  const prompts = mockGemini(t, { answer: "", used: [] });
+  for (const question of ["0세인데 가입 가능한가요?", "54세인데 가입 가능한가요?", "55세인데 가입 가능한가요?", "남편은 57세 저는 52세인데 가입 가능한가요?"]) {
+    await post(question);
+  }
+  assert.match(prompts[0], /나이\(0세\)는 모두 55세보다 적다/);
+  assert.match(prompts[1], /나이\(54세\)는 모두 55세보다 적다/);
+  assert.match(prompts[2], /55세가 55세 이상이라 나이 조건은 맞는다/);
+  assert.match(prompts[3], /57세가 55세 이상이라 나이 조건은 맞는다/);
+});
