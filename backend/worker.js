@@ -125,7 +125,7 @@ function findDocs(question) {
   return found;
 }
 
-const BUSY = "지금 이용자가 많아 답변을 만들지 못했어요. 잠시 후 다시 눌러 주세요.";
+const BUSY = "지금은 답변을 만들지 못했어요. 잠시 후 다시 눌러 주세요. 계속 안 되면 한국주택금융공사(1688-8114)에 문의해 주세요.";
 const TOO_MANY = "질문이 너무 많아요. 1분 뒤에 다시 물어봐 주세요.";
 const NOT_FOUND = "공식 자료에서 답을 찾지 못했어요. 주택연금에 대해 다르게 물어보시거나 한국주택금융공사(1688-8114)에 문의해 주세요.";
 
@@ -147,8 +147,21 @@ const RULES = `
 
 // 글에서 "55세", "12억", "0.95%" 같은 숫자만 모두 꺼내기
 function findNumbers(text) {
-  const clean = removeSpaces(text).replace(/,/g, "");
-  return clean.match(/\d+(?:\.\d+)?(?:%|억|만|세|년|개월|월|일|주택|채)?/g) ?? [];
+  // 12,000의 쉼표를 지우고, 55살은 55세와 같은 말로 보기
+  const clean = removeSpaces(text.replace(/(\d),(?=\d{3})/g, "$1")).replace(/(\d)살/g, "$1세");
+  const numbers = clean.match(/\d+(?:\.\d+)?(?:%|억|만|세|년|개월|월|일|주택|채)?/g) ?? [];
+  return numbers.map((number) => number.replace(/\.0+(?=\D|$)/, "")); // 1.0%와 1%를 같게 보기
+}
+
+// 질문에 적힌 공시가격이 모두 몇 억인지 구하기. 집이 여러 채면 더한다
+function officialPriceTotal(question) {
+  const clean = removeSpaces(question);
+  const part = clean.split("공시가격")[1]?.split(/시세|대출/)[0] ?? "";
+  const prices = [...part.matchAll(/(\d+(?:\.\d+)?)억(?:(\d)천)?/g)] // "7억", "6억5천"
+    .map(([, eok, thousand]) => Number(eok) + Number(thousand ?? 0) / 10);
+  const several = /[두세]채|[2-9]채|[두세]집|[2-9]주택|각각/.test(clean);
+  const total = several ? prices.reduce((sum, price) => sum + price, 0) : (prices[0] ?? 0);
+  return Number(total.toFixed(1)); // 0.1 + 0.2 같은 계산의 작은 오차 없애기
 }
 
 // AI 답변을 공식 자료와 대조해서 문제점 찾기
@@ -156,8 +169,10 @@ function checkAnswer(answer, sources, question) {
   const problems = [];
   const sourceText = sources.map((source) => source.text).join(" ");
 
-  // 검사 1. 답변 속 숫자가 자료나 질문에 있는지
-  const allowed = new Set([...findNumbers(sourceText), ...findNumbers(question)]);
+  const total = officialPriceTotal(question);
+
+  // 검사 1. 답변 속 숫자가 자료나 질문에 있는지 (집 여러 채의 공시가격을 더한 금액도 써도 된다)
+  const allowed = new Set([...findNumbers(sourceText), ...findNumbers(question), `${total}억`]);
   const wrongNumbers = [...new Set(findNumbers(answer))].filter((number) => !allowed.has(number));
   if (wrongNumbers.length > 0) {
     problems.push(`자료에 없는 숫자가 있어요: ${wrongNumbers.join(", ")}`);
@@ -174,7 +189,7 @@ function checkAnswer(answer, sources, question) {
   // 검사 3. "가입할 수 있나요?"에 답할 때 나이와 주택 조건이 둘 다 있는지
   const cleanQuestion = removeSpaces(question);
   const asksToJoin =
-    /가능|돼|되나|될까|됨|할수있/.test(cleanQuestion) &&
+    /가능|돼|되나|되요|되는지|됩니까|될까|됨|할수있/.test(cleanQuestion) &&
     !/몇살|외국인|국적|해지|재가입|다시가입/.test(cleanQuestion);
   const usedJoinData = sources.some((source) => [AGE_TITLE, HOUSE_TITLE].includes(source.title));
 
@@ -184,8 +199,7 @@ function checkAnswer(answer, sources, question) {
   }
 
   // 검사 4. 질문 속 공시가격이 12억 원을 넘는데, 어렵다는 말이나 처분 조건이 빠졌는지
-  const price = cleanQuestion.match(/공시가격\D*(\d+(?:\.\d+)?)억/);
-  if (price && Number(price[1]) > 12 && !/어렵|어려|없|처분/.test(answer)) {
+  if (total > 12 && !/어렵|어려|수없|안돼|안됩|불가|처분/.test(removeSpaces(answer))) {
     problems.push("공시가격이 12억 원을 넘는다는 점을 분명히 말하지 않았어요.");
   }
 
@@ -210,13 +224,24 @@ const LIMIT = 10;
 const ONE_MINUTE = 60 * 1000;
 const visitors = new Map(); // 접속 주소마다 질문한 시각을 잠깐 기억하는 곳
 
+// 긴 주소(IPv6)는 한 사람이 뒷부분을 계속 바꿀 수 있어서 앞의 네 칸만 보기
+function visitorKey(ip) {
+  if (!ip.includes(":")) return ip;
+  if (ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1); // ::ffff:1.2.3.4는 짧은 주소(IPv4)
+  const [front, back] = ip.split("::").map((part) => part.split(":").filter(Boolean));
+  const zeros = back ? Array(8 - front.length - back.length).fill("0") : []; // "::"로 줄인 0 되살리기
+  return [...front, ...zeros, ...(back ?? [])].slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(":");
+}
+
 function isTooMany(ip) {
+  const key = visitorKey(ip);
   const now = Date.now();
-  const recent = (visitors.get(ip) ?? []).filter((time) => now - time < ONE_MINUTE);
+  const recent = (visitors.get(key) ?? []).filter((time) => now - time < ONE_MINUTE);
   if (recent.length >= LIMIT) return true;
 
-  if (visitors.size > 1000) visitors.clear(); // 기억이 너무 쌓이면 비우기
-  visitors.set(ip, [...recent, now]);
+  visitors.delete(key); // 지웠다 넣으면 맨 뒤로 가서, 맨 앞이 가장 오래된 사람이 된다
+  visitors.set(key, [...recent, now]);
+  if (visitors.size > 1000) visitors.delete(visitors.keys().next().value); // 너무 쌓이면 가장 오래된 사람만 지우기
   return false;
 }
 
@@ -264,6 +289,10 @@ async function askModel(model, prompt, apiKey) {
   const result = JSON.parse(text);
   if (typeof result.answer !== "string" || !Array.isArray(result.used)) {
     throw new Error("답변 모양이 달라요.");
+  }
+  // 자료는 골랐는데 답이 비었으면 실패로 보고 다음 모델에게 다시 묻기
+  if (result.used.length > 0 && result.answer.trim() === "") {
+    throw new Error("답변이 비었어요.");
   }
   return result;
 }

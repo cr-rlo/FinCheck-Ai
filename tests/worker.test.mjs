@@ -89,3 +89,54 @@ test("공시가격이 기준을 초과했는데 답변이 이를 짚지 않으�
   assert.equal(data.check.passed, false);
   assert.match(data.check.problems.join(" "), /넘는다는 점/);
 });
+
+test("집이 여러 채면 공시가격을 더해서 기준과 비교한다", async (t) => {
+  const answer = "네, 가입할 수 있어요. 55세 이상이고 공시가격 등을 합한 금액이 12억 원 이하면 돼요.";
+  mockGemini(t, { answer, used: [1, 2] });
+  const over = await (await post("공시가격 7억, 6억 두 채인데 가입할 수 있나요?")).json();
+  assert.match(over.check.problems.join(" "), /넘는다는 점/);
+  const under = await (await post("공시가격 5억5천, 6억 두 채인데 가입할 수 있나요?")).json();
+  assert.equal(under.check.passed, true);
+});
+
+test("여러 채의 공시가격을 더한 금액은 자료에 없는 숫자로 보지 않는다", async (t) => {
+  mockGemini(t, { answer: "공시가격 등을 합한 금액이 13억 원이라 12억 원을 넘어요. 3년 이내에 1주택을 처분하는 조건이면 55세 이상부터 가입할 수 있어요.", used: [1, 2] });
+  const data = await (await post("공시가격 7억, 6억 두 채인데 가입할 수 있나요?")).json();
+  assert.deepEqual(data.check, { passed: true, problems: [] });
+});
+
+test("1%와 1.0%, 55살과 55세를 같은 숫자로 본다", async (t) => {
+  mockGemini(t, { answer: "초기보증료는 주택가격의 1%예요.", used: [1] });
+  assert.equal((await (await post("보증료가 궁금해요")).json()).check.passed, true);
+  t.mock.reset();
+  mockGemini(t, { answer: "부부 중 한 명이 55살 이상이면 돼요.", used: [1] });
+  assert.equal((await (await post("나이가 궁금해요")).json()).check.passed, true);
+});
+
+test("자료를 골랐는데 답이 비었으면 다른 모델에게 다시 묻는다", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls += 1;
+    const text = JSON.stringify({ answer: calls === 1 ? "" : "초기보증료는 주택가격의 1.0%예요.", used: [1] });
+    return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+  });
+  const data = await (await post("보증료가 궁금해요")).json();
+  assert.equal(calls, 2);
+  assert.match(data.answer, /1\.0%/);
+});
+
+test("1분에 10번까지만 받고, 긴 주소는 뒷부분을 바꿔도 같은 사람으로 센다", async (t) => {
+  mockGemini(t, { answer: "초기보증료는 주택가격의 1.0%예요.", used: [1] });
+  const ask = async (ip) => {
+    const request = new Request("https://worker.example/", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": ip },
+      body: JSON.stringify({ question: "보증료가 궁금해요" }),
+    });
+    return (await worker.fetch(request, { GEMINI_API_KEY: "test-only" })).json();
+  };
+  for (let i = 1; i <= 10; i += 1) assert.equal((await ask(`2001:db8:1:2::${i}`)).busy, undefined);
+  assert.equal((await ask("2001:db8:1:2:ffff::1")).busy, true);
+  assert.equal((await ask("2001:db8:1:3::1")).busy, undefined);
+  assert.equal((await ask("203.0.113.5")).busy, undefined);
+});
